@@ -576,6 +576,9 @@ async fn run(cli: Cli) -> Result<()> {
                 ui::warn(format!("{}: {err:#}", app.handle()));
             }
             if result.available.is_empty() {
+                if !result.failed.is_empty() {
+                    bail!("couldn't check {} apps for updates", result.failed.len());
+                }
                 ui::success("everything is up to date");
                 return Ok(());
             }
@@ -603,6 +606,9 @@ async fn run(cli: Cli) -> Result<()> {
             }
             if failed > 0 {
                 bail!("{failed} updates failed");
+            }
+            if !result.failed.is_empty() {
+                bail!("couldn't check {} apps for updates", result.failed.len());
             }
         }
 

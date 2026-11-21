@@ -132,11 +132,13 @@ pub async fn receive(ctx: &Ctx) -> Result<()> {
         .ok()
         .and_then(|u| u.parse::<u32>().ok())
     {
-        let owner = std::fs::symlink_metadata(&transfer.root)
-            .with_context(|| format!("can't read {}", transfer.root.display()))?
-            .uid();
-        if owner != uid {
-            bail!("{} isn't yours", transfer.root.display());
+        // a link would be followed when copying, so it has to be the directory itself
+        for dir in std::iter::once(&transfer.root).chain(&transfer.previous) {
+            let meta = std::fs::symlink_metadata(dir)
+                .with_context(|| format!("can't read {}", dir.display()))?;
+            if !meta.is_dir() || meta.uid() != uid {
+                bail!("{} isn't yours", dir.display());
+            }
         }
     }
     adopt(
@@ -198,6 +200,15 @@ async fn adopt(ctx: &Ctx, mut app: App, from: &Path, previous: Option<&Path>) ->
     if root.exists() {
         bail!("{} is in the way", root.display());
     }
+    let exec_rel = Path::new(&app.exec)
+        .strip_prefix(from)
+        .ok()
+        .filter(|rel| {
+            rel.components()
+                .all(|c| matches!(c, std::path::Component::Normal(_)))
+        })
+        .with_context(|| format!("{} isn't inside {}", app.exec, from.display()))?
+        .to_path_buf();
     ui::step(format!("copying {}", from.display()));
     copy_tree(from, &scratch.join("app"), share)?;
     std::fs::rename(scratch.join("app"), &root)?;
@@ -216,10 +227,6 @@ async fn adopt(ctx: &Ctx, mut app: App, from: &Path, previous: Option<&Path>) ->
         }
     }
 
-    let exec_rel = Path::new(&app.exec)
-        .strip_prefix(from)
-        .with_context(|| format!("{} isn't inside {}", app.exec, from.display()))?
-        .to_path_buf();
     app.exec = root.join(exec_rel).to_string_lossy().into_owned();
     app.root = root.to_string_lossy().into_owned();
     app.slug = crate::db::AppSlug::new(slug);

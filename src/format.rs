@@ -197,8 +197,16 @@ pub fn programs(root: &Path) -> Vec<PathBuf> {
 /// pick the main executable of an extracted archive
 pub fn find_executable(root: &Path, explicit: Option<&str>, hints: &[&str]) -> Result<PathBuf> {
     if let Some(rel) = explicit {
-        let path = root.join(rel.trim_start_matches('/'));
-        if !path.starts_with(root) || !path.is_file() {
+        let rel = rel.trim_start_matches('/');
+        let path = root.join(rel);
+        // starts_with is only lexical, "../" would still get out of the archive
+        let escapes = Path::new(rel).components().any(|c| {
+            !matches!(
+                c,
+                std::path::Component::Normal(_) | std::path::Component::CurDir
+            )
+        });
+        if escapes || !path.starts_with(root) || !path.is_file() {
             bail!("the archive has no {rel}");
         }
         return Ok(path);
@@ -344,6 +352,12 @@ mod tests {
         std::fs::remove_file(dir.join("Updater")).unwrap();
         let exe = find_executable(&dir, None, &[""]).unwrap();
         assert_eq!(exe.file_name().unwrap(), "Telegram");
+
+        // an "exec" tag can't point out of the archive
+        let inner = dir.join("inner");
+        std::fs::create_dir_all(&inner).unwrap();
+        assert!(find_executable(&inner, Some("../Telegram"), &[]).is_err());
+        assert!(find_executable(&dir, Some("./Telegram"), &[]).is_ok());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
