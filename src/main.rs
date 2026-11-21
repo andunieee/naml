@@ -562,6 +562,7 @@ async fn run(cli: Cli) -> Result<()> {
         }
 
         Command::Update { apps, check } => {
+            let named = !apps.is_empty();
             let targets = if apps.is_empty() {
                 ctx.db.apps().all()?
             } else {
@@ -571,11 +572,25 @@ async fn run(cli: Cli) -> Result<()> {
                 }
                 v
             };
+            let asked = targets.len();
             let result = update::check(&ctx, targets).await?;
             for (app, err) in &result.failed {
                 ui::warn(format!("{}: {err:#}", app.handle()));
             }
+            // asking for a locked app by name shouldn't just say it's up to date
+            if named {
+                for app in &result.locked {
+                    ui::warn(format!(
+                        "{} is locked, `naml unlock {}` lets it update",
+                        app.handle(),
+                        app.handle()
+                    ));
+                }
+            }
             if result.available.is_empty() {
+                if named && result.locked.len() == asked {
+                    return Ok(());
+                }
                 if !result.failed.is_empty() {
                     bail!("couldn't check {} apps for updates", result.failed.len());
                 }

@@ -224,6 +224,7 @@ async fn adopt(ctx: &Ctx, mut app: App, from: &Path, previous: Option<&Path>) ->
             app.previous_sha256 = None;
             app.previous_version = None;
             app.previous_exec = None;
+            app.previous_size = None;
         }
     }
 

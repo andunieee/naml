@@ -168,21 +168,27 @@ async fn github_origin(ctx: &Ctx, repo: &github::Repo, opts: &Options) -> Result
 
 async fn install_origin(ctx: &Ctx, mut origin: Origin, opts: &Options) -> Result<App> {
     let existing = ctx.db.apps().by_address(origin.address.clone())?;
-    if let Some(existing) = &existing {
-        if !opts.force {
-            bail!(
-                "{} is already installed as {}, use `naml update {}` (or --force to reinstall)",
-                existing.d,
-                existing.handle(),
-                existing.handle()
-            );
-        }
-        remove(ctx, existing)?;
+    if let Some(existing) = &existing
+        && !opts.force
+    {
+        bail!(
+            "{} is already installed as {}, use `naml update {}` (or --force to reinstall)",
+            existing.d,
+            existing.handle(),
+            existing.handle()
+        );
     }
+    // a reinstall keeps the name it was given, unless it gets a new one
+    let petname = opts
+        .petname
+        .clone()
+        .or_else(|| existing.as_ref().and_then(|e| e.petname.clone()));
+    let current = existing.as_ref().map(|e| e.slug.0.as_str());
     if let Some(petname) = &opts.petname {
         validate_name(petname)?;
-        if ctx.db.apps().by_petname(petname.clone())?.is_some()
-            || ctx.db.apps().contains(AppSlug::new(petname.clone()))?
+        let taken_by = |app: Option<App>| app.is_some_and(|a| Some(a.slug.0.as_str()) != current);
+        if taken_by(ctx.db.apps().by_petname(petname.clone())?)
+            || taken_by(ctx.db.apps().get(AppSlug::new(petname.clone()))?)
         {
             bail!("the name {petname} is already taken");
         }
@@ -230,14 +236,19 @@ async fn install_origin(ctx: &Ctx, mut origin: Origin, opts: &Options) -> Result
         ctx,
         &origin.d,
         origin.pubkey.as_deref(),
-        opts.petname.as_deref(),
-        None,
+        petname.as_deref(),
+        current,
     )?;
 
     // a reinstall keeps what was changed by hand
-    let (exec_override, desktop_wanted, desktop_overrides) = match existing {
-        Some(e) => (e.exec_override, e.desktop_wanted, e.desktop_overrides),
-        None => (None, false, vec![]),
+    let (exec_override, desktop_wanted, desktop_overrides, locked) = match &existing {
+        Some(e) => (
+            e.exec_override.clone(),
+            e.desktop_wanted,
+            e.desktop_overrides.clone(),
+            e.locked,
+        ),
+        None => (None, false, vec![], false),
     };
     let exec = exec_override
         .as_deref()
@@ -251,6 +262,10 @@ async fn install_origin(ctx: &Ctx, mut origin: Origin, opts: &Options) -> Result
     ];
     let exec_rel = place(&staged, format, &slug, exec, &hints)?;
 
+    // the old version only goes once the new one is downloaded and unpacked
+    if let Some(existing) = &existing {
+        remove(ctx, existing)?;
+    }
     let root = ctx.paths.apps.join(&slug);
     if root.exists() {
         std::fs::remove_dir_all(&root)?;
@@ -260,7 +275,7 @@ async fn install_origin(ctx: &Ctx, mut origin: Origin, opts: &Options) -> Result
     let now = ui::now();
     let mut app = App {
         slug: AppSlug::new(slug.clone()),
-        petname: opts.petname.clone(),
+        petname,
         address: origin.address,
         pubkey: origin.pubkey,
         d: origin.d.clone(),
@@ -287,7 +302,8 @@ async fn install_origin(ctx: &Ctx, mut origin: Origin, opts: &Options) -> Result
         previous_sha256: None,
         previous_version: None,
         previous_exec: None,
-        locked: false,
+        previous_size: None,
+        locked,
         integrate: opts.desktop,
         installed_at: now,
         updated_at: now,
@@ -735,8 +751,8 @@ pub fn replace_files(
     app.previous_sha256 = Some(std::mem::replace(&mut app.sha256, dl.sha256.clone()));
     app.previous_version = app.version.take();
     app.previous_exec = old_exec_rel;
+    app.previous_size = Some(std::mem::replace(&mut app.size, dl.size));
     app.exec = root.join(exec_rel).to_string_lossy().into_owned();
-    app.size = dl.size;
     app.updated_at = ui::now();
     Ok(())
 }
@@ -770,6 +786,10 @@ pub async fn rollback(ctx: &Ctx, app: &mut App) -> Result<()> {
     app.previous_version = current_version;
     app.previous_sha256 = Some(std::mem::replace(&mut app.sha256, prev_sha));
     app.previous_exec = current_exec;
+    // apps updated before sizes were kept don't know the previous one
+    if let Some(size) = app.previous_size {
+        app.previous_size = Some(std::mem::replace(&mut app.size, size));
+    }
     app.exec = root.join(prev_exec).to_string_lossy().into_owned();
     app.updated_at = ui::now();
 
