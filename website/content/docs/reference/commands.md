@@ -1,117 +1,114 @@
 +++
 title = "Commands"
-description = "Every naml command, its arguments and flags."
+description = "CLI command and flag reference."
 weight = 10
-
-[extra]
-lead = "`naml [global options] <command> [arguments]`. Run `naml <command> --help` for the same information in the terminal."
 +++
+
+Usage: `naml [global options] <command> [arguments]`.
+
+`<app>` accepts an app's custom name, slug, ID, or `<author>/<id>`
+([details](@/docs/guide/names-and-ids.md#referencing-apps)).
 
 ## Global options
 
-These work with every command, before or after it.
-
-| option | |
+| Option | Effect |
 |---|---|
-| `-y`, `--yes` | answer yes to every question |
-| `-q`, `--quiet` | only print errors |
-| `--system`, `--global` | work on the [apps installed for everyone](@/docs/guide/system-wide.md); asks for root with `sudo` |
-| `-h`, `--help` | help for naml or a command |
-| `-V`, `--version` | naml's version |
-
-Wherever an `<app>` is expected, give its name, slug, id or
-`<author>/<id>` ([details](@/docs/guide/names-and-ids.md#referring-to-apps)).
+| `-y`, `--yes` | Auto-confirm prompts |
+| `-q`, `--quiet` | Print errors only |
+| `--system`, `--global` | Target [system-wide apps](@/docs/guide/system-wide.md) (elevates via `sudo` / `doas`) |
+| `-h`, `--help` | Print help |
+| `-V`, `--version` | Print version |
 
 ## Apps
 
-| command | aliases | what it does |
+| Command | Aliases | Description |
 |---|---|---|
-| `install <target>…` | `i` | [install](@/docs/guide/installing-apps.md) from the catalog (`<id>`, `<author>/<id>`, `naddr`), a GitHub repository, an `https://` url or a file |
-| `remove <app>…` | `rm`, `uninstall` | uninstall apps |
-| `list` | `ls` | list installed apps |
-| `info <app>` | | details of an installed or available app |
-| `run <app> [args…]` | `x` | run an app with arguments |
-| `update [app…]` | `up`, `upgrade` | [update](@/docs/guide/updating.md) apps, all of them by default |
-| `rollback <app>` | `downgrade` | go back to the version before the last update |
-| `lock <app>` | | keep an app at its current version |
-| `unlock <app>` | | let an app update again |
-| `name <app> [name]` | `rename` | give an app a name of your own, or drop it |
-| `move <app> <system\|user>` | `mv` | [move an app](@/docs/guide/system-wide.md#moving-apps) between your apps and the ones for everyone |
-| `autoupdate <enable\|disable\|status>` | | [update in the background](@/docs/guide/updating.md#automatic-updates) with a systemd timer |
+| `install <target>…` | `i` | [Install](@/docs/guide/installing-apps.md) from the catalog, GitHub, URL, or file |
+| `remove <app>…` | `rm`, `uninstall` | Uninstall apps |
+| `list` | `ls` | List installed apps |
+| `info <app>` | | Show details of an installed or catalog app |
+| `run <app> [args…]` | `x` | Execute an installed app |
+| `update [app…]` | `up`, `upgrade` | [Update](@/docs/guide/updating.md) all or specified apps |
+| `rollback <app>` | `downgrade` | Swap with the previous version |
+| `lock <app>` | | Pin an app to its current version |
+| `unlock <app>` | | Unpin a locked app |
+| `name <app> [name]` | `rename` | Set or clear a custom name |
+| `move <app> <system\|user>` | `mv` | [Move an app](@/docs/guide/system-wide.md#moving-apps) between user and system scopes |
+| `autoupdate <enable\|disable\|status>` | | Manage the [systemd update timer](@/docs/guide/updating.md#automatic-updates) |
 
-### install
+### `install` options
 
-| option | |
+| Option | Description |
 |---|---|
-| `-n`, `--name <name>` | a name of your own for the app |
-| `--id <id>` | the id for an app from a url, a file or GitHub |
-| `-f`, `--force` | reinstall if already installed (hand edits are kept) |
-| `--no-desktop` | don't add it to the applications menu |
-| `--no-bin` | don't link a command |
+| `-n`, `--name <name>` | Custom name and command name |
+| `--id <id>` | Override derived ID for URL, file, or GitHub installs |
+| `-f`, `--force` | Reinstall if already installed (preserves overrides) |
+| `--no-desktop` | Skip creating a `.desktop` launcher |
+| `--no-bin` | Skip creating a `~/.local/bin` symlink |
 
-### update
+### `update` options
 
-| option | |
+| Option | Description |
 |---|---|
-| `-c`, `--check` | only tell what can be updated |
+| `-c`, `--check` | Check for updates without installing |
 
-## Changing apps
+## Customization
 
-| command | what it does |
+| Command | Description |
 |---|---|
-| `set <app> exec [path]` | the [program to run](@/docs/guide/customizing.md#choosing-the-executable), as a path inside the app or a file name; without one, naml picks it again |
-| `set <app> id <id>` | the app's id, for apps that didn't come from the catalog |
-| `desktop show <app>` | print the app's launcher |
-| `desktop create <app>` | put the app in the menu, even if it doesn't look graphical |
-| `desktop set <app> <key> [value]` | set a key of the launcher; without a value, drop your change to it |
-| `desktop unset <app> <key>` | remove a key from the launcher |
-| `desktop edit <app>` | edit the launcher in `$VISUAL` or `$EDITOR` |
-| `desktop reset <app>` | undo every change made to the launcher by hand |
-| `desktop remove <app>` | take the app out of the menu |
+| `set <app> exec [path]` | Set or clear the [archive executable](@/docs/guide/customizing.md#choosing-the-executable) |
+| `set <app> id <id>` | Change the ID of a non-catalog app |
+| `desktop show <app>` | Print the `.desktop` launcher |
+| `desktop create <app>` | Create a launcher for a non-graphical app |
+| `desktop set <app> <key> [value]` | Set or clear a key override in `[Desktop Entry]` |
+| `desktop unset <app> <key>` | Remove a key from `[Desktop Entry]` |
+| `desktop edit <app>` | Edit the launcher in `$VISUAL` or `$EDITOR` |
+| `desktop reset <app>` | Clear all launcher key overrides |
+| `desktop remove <app>` | Remove the launcher from the menu |
 
-`launcher` is an alias of `desktop`.
+`launcher` is an alias for `desktop`.
 
 ## Catalog
 
-| command | aliases | what it does |
+| Command | Aliases | Description |
 |---|---|---|
-| `search [query…]` | `s` | look for apps; `-r`/`--recommended` for only those your follows recommend |
-| `sync` | | refresh the catalog from the catalog servers and recommendations |
-| `login <key>` | | your identity: `nsec1…` or `bunker://…` (can publish), `npub1…` or a NIP-05 address (read-only) |
-| `logout` | | forget your identity |
-| `whoami` | | show your identity |
-| `recommend list` | | what you recommend: installed catalog apps plus your changes |
-| `recommend add <app>` | | recommend an app, installed or not |
-| `recommend remove <app>` | | stop recommending an app |
-| `recommend publish` | | publish your recommendations |
-| `servers list` | | the catalog servers in use |
-| `servers add <url>` | | add a catalog server |
-| `servers remove <url>` | | remove one you added |
-| `servers publish` | | publish your catalog servers |
-| `publish <url>…` | | [announce an app](@/docs/guide/publishing.md) |
+| `search [query…]` | `s` | Search the catalog (`-r` / `--recommended` filters to follows) |
+| `sync` | | Sync the local catalog from relays |
+| `login <key>` | | Configure identity: `nsec1…` or `bunker://…` (signing), `npub1…` or NIP-05 (read-only) |
+| `logout` | | Remove stored identity |
+| `whoami` | | Print current identity |
+| `recommend list` | | List recommended apps |
+| `recommend add <app>` | | Add an app to your recommendations |
+| `recommend remove <app>` | | Remove an app from your recommendations |
+| `recommend publish` | | Publish your recommendation list (`kind: 10284`) |
+| `servers list` | | List configured catalog relays |
+| `servers add <url>` | | Add a relay |
+| `servers remove <url>` | | Remove a user-configured relay |
+| `servers publish` | | Publish your relay set (`kind: 30002`, `d=naml`) |
+| `publish <url>…` | | [Publish an app announcement](@/docs/guide/publishing.md) (`kind: 32284`) |
 
-### publish
+### `publish` options
 
-| option | |
+| Option | Description |
 |---|---|
-| `--file <path>` | hash this local file instead of downloading the first url |
-| `--id <id>` | the `d` tag (defaults to one from the file name) |
-| `--name <name>` | display name |
-| `--summary <text>` | one line about the app |
-| `--description <text>` | the long description |
-| `--app-version <version>` | its version |
-| `--icon <url>` | url of an icon |
-| `--web <url>` | homepage |
-| `--license <license>` | license |
-| `--format <format>` | `appimage`, `binary`, `tar.gz`, `tar.xz`, `tar.zst`, `tar.bz2`, `tar` or `zip` (detected by default) |
-| `--exec <path>` | for archives, the path of the executable inside it |
-| `--update <info>` | AppImageUpdate update information (read from the AppImage by default) |
-| `--arch <arch>` | supported architectures, repeatable (detected from the file by default) |
-| `-t`, `--tag <tag>` | categories or keywords, repeatable |
-| `--dry-run` | print the event without publishing |
+| `--file <path>` | Hash this local file instead of downloading the first URL |
+| `--id <id>` | App `d` tag (defaults to filename-derived ID) |
+| `--name <name>` | Display name |
+| `--summary <text>` | One-line summary |
+| `--description <text>` | Full description |
+| `--app-version <version>` | App version string |
+| `--icon <url>` | Icon URL |
+| `--web <url>` | Homepage URL |
+| `--license <license>` | SPDX license identifier |
+| `--format <format>` | `appimage`, `binary`, `tar.gz`, `tar.xz`, `tar.zst`, `tar.bz2`, `tar`, or `zip` (auto-detected) |
+| `--exec <path>` | Relative executable path inside an archive |
+| `--update <info>` | AppImageUpdate string (auto-detected from AppImages) |
+| `--arch <arch>` | Supported architecture, repeatable (auto-detected from ELF) |
+| `-t`, `--tag <tag>` | Category or keyword, repeatable |
+| `--dry-run` | Print the event JSON without publishing |
 
 ## Shell
 
-| command | aliases | what it does |
+| Command | Aliases | Description |
 |---|---|---|
-| `completions <shell>` | `complete` | print a [completion script](@/docs/getting-started/installation.md#shell-completions) for `bash`, `zsh`, `fish`, `elvish` or `powershell` |
+| `completions <shell>` | `complete` | Print [completions](@/docs/getting-started/installation.md#shell-completions) for `bash`, `zsh`, `fish`, `elvish`, or `powershell` |

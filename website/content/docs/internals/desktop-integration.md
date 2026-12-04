@@ -1,83 +1,65 @@
 +++
 title = "Launchers and icons"
-description = "How naml builds desktop entries, finds icons and keeps your launcher edits."
+description = "How naml extracts, rewrites, and overrides desktop entries and icons."
 weight = 50
-
-[extra]
-lead = "naml follows the freedesktop Desktop Entry Specification: each app gets a `.desktop` file and an icon, rebuilt whenever the app changes."
 +++
-
-## Where the entry comes from
 
 ```mermaid
 flowchart TD
-  app(["integrating an app"]) --> fmt{"format"}
-  fmt -->|"AppImage"| sq["read the squashfs image:<br/>the top-level .desktop file and .DirIcon"]
-  sq -.->|"if that fails"| ext["run the AppImage with<br/>#45;#45;appimage-extract *.desktop .DirIcon"]
-  fmt -->|"archive"| arc["the shallowest .desktop file in it,<br/>and the icon it names"]
-  fmt -->|"binary"| nothing["nothing"]
-  sq --> have{"found an entry?"}
+  app(["integrate app"]) --> fmt{"format"}
+  fmt -->|"AppImage"| sq["read squashfs:<br/>root .desktop file & .DirIcon"]
+  sq -.->|"on failure"| ext["run AppImage with<br/>#45;#45;appimage-extract *.desktop .DirIcon"]
+  fmt -->|"archive"| arc["shallowest .desktop file<br/>& referenced icon"]
+  fmt -->|"binary"| nothing["no embedded entry"]
+  sq --> have{"entry found?"}
   ext --> have
   arc --> have
   nothing --> have
-  have -->|"yes"| rewrite["rewrite it:<br/>Exec, TryExec and Icon point at naml's files"]
-  have -->|"no"| graphical{"AppImage, has an icon,<br/>or naml desktop create?"}
-  graphical -->|"yes"| minimal["generate a minimal entry"]
-  graphical -->|"no"| none(["no launcher"])
-  rewrite --> edits["apply your edits"]
+  have -->|"yes"| rewrite["rewrite Exec, TryExec, Icon;<br/>add X-Naml-Slug"]
+  have -->|"no"| graphical{"AppImage, has icon,<br/>or desktop create?"}
+  graphical -->|"yes"| minimal["generate minimal entry"]
+  graphical -->|"no"| none(["skip launcher"])
+  rewrite --> edits["apply user overrides"]
   minimal --> edits
-  edits --> write["write it to naml's launchers/<br/>link it from applications/"]
+  edits --> write["write to launchers/ &<br/>symlink from applications/"]
   write --> refresh["update-desktop-database"]
 ```
 
-**Rewriting.** In every group of the shipped entry (the main one and the
-actions), `Exec=` keeps its arguments and field codes but its program becomes
-the installed executable, quoted when needed. `TryExec=` points at the
-executable and `Icon=` at the icon naml saved. An `X-Naml-Slug=<slug>` key is
-added to the main group, so naml's launchers can be recognized.
+## Rewriting and generation
 
-**The minimal entry** is:
+When an upstream `.desktop` file is present, naml rewrites `Exec=` in every
+group (preserving arguments and field codes) to point to the installed
+executable, sets `TryExec=` to the executable and `Icon=` to the extracted icon,
+and adds `X-Naml-Slug=<slug>` to `[Desktop Entry]`. Missing app metadata
+(`Name`, `Comment`, `X-AppImage-Version`) is populated from the entry.
+
+When no `.desktop` file is shipped, naml generates a minimal entry if the app is
+an AppImage, has an icon, or was explicitly enabled with `naml desktop create`:
 
 ```ini
 [Desktop Entry]
 Type=Application
-Name=<the app's name>
-Exec=<the executable>
+Name=<name>
+Exec=<executable>
 Terminal=false
 Categories=Utility;
-Comment=<its summary, if known>
-Icon=<its icon, if any>
+Comment=<summary>
+Icon=<icon>
 X-Naml-Slug=<slug>
 ```
 
-**Other information.** The entry also fills in what naml doesn't know yet: the
-app's display name (`Name`), summary (`Comment`) and version
-(`X-AppImage-Version`).
-
 ## Icons
 
-The icon is the AppImage's `.DirIcon`, or for archives the file named by the
-entry's `Icon=` key (an SVG first, then the largest PNG, then an XPM). If the
-app has none and its catalog announcement gives an icon url, naml downloads
-that (up to 4 MiB). It is saved as `icons/<slug>.png`, `.svg` or `.xpm`,
-depending on its contents.
+Icons are extracted from `.DirIcon` (AppImages) or resolved from the `.desktop`
+`Icon=` key in archives (preferring SVG, then the largest PNG, then XPM). If
+neither exists and the catalog announcement specifies an `icon` URL, naml
+downloads it (up to 4 MiB) and writes `icons/<slug>.{png,svg,xpm}`.
 
-## Names and links
+## Filenames and overrides
 
-Launchers are named `naml-<author>-<slug>.desktop`, for example
-`naml-telegram.org-telegram.desktop` or `naml-github.com-lgse-strata.desktop`.
-Every character other than letters, digits, `.`, `-` and `_` becomes `-`, so
-the name is a valid desktop file id. The author part tells where the app came
-from, and the slug keeps it unique.
+Launchers are written to `launchers/naml-<author>-<slug>.desktop` (with
+non-`[A-Za-z0-9._-]` characters replaced by `-`) and symlinked from
+`applications/`.
 
-The file itself lives in naml's `launchers/` directory. The applications
-directory only holds a symlink to it, so everything naml owns stays in one
-place.
-
-## Your edits
-
-[Launcher edits](@/docs/guide/customizing.md#launchers) are stored as a list
-of changes to the `[Desktop Entry]` group (`Name=Telegram Desktop`,
-`-Comment`). Each time the launcher is rebuilt, the steps above run again and
-the changes are applied last, in order: a key is replaced where it is, or
-added at the end of the group (before the next group); `-Key` removes it.
+[User overrides](@/docs/guide/customizing.md#launchers) (`Key=value` or `-Key`
+in `[Desktop Entry]`) are applied in order each time the file is generated.

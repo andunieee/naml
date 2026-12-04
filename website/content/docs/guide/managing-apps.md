@@ -1,82 +1,64 @@
 +++
 title = "Managing apps"
-description = "Listing, inspecting, running and removing installed apps."
+description = "List, inspect, run, lock, and remove installed apps."
 weight = 30
-
-[extra]
-lead = "The everyday commands: what's installed, what it is, run it, get rid of it."
 +++
 
 ## Listing
 
 ```sh
-naml list    # or: naml ls
+naml list    # alias: naml ls
 ```
 
-One line per app: its name, its display name, its version, its format and
-where it came from (the catalog address, or the url). Flags at the end say
-when an app is `locked` or has a `rollback available`.
+Prints each installed app's name, display name, version, format, source, and
+status flags (`locked`, `rollback available`).
 
-## Details
+## Inspecting
 
 ```sh
 naml info <app>
 ```
 
-For an installed app, `info` shows everything naml knows about it:
+For an installed app, `info` prints its name, `<author>/<id>`, version, format,
+size, SHA-256, source URL, executable path, launcher path and overrides,
+`~/.local/bin` symlink, AppImageUpdate string, timestamps, lock status, and
+rollback version.
 
-| row | meaning |
-|---|---|
-| `name` | how you refer to it (its name, or its slug) |
-| `id` | `<author>/<id>` |
-| `version`, `format`, `size`, `sha256` | of the installed file |
-| `source` | the url it was downloaded from |
-| `executable` | what runs, marked `(set by hand)` when you [chose it](@/docs/guide/customizing.md#choosing-the-executable) |
-| `launcher` | its desktop entry |
-| `launcher edits` | your [changes](@/docs/guide/customizing.md#launchers) to it |
-| `command` | its link in `~/.local/bin` |
-| `update info` | AppImageUpdate information, when it has some |
-| `installed`, `updated` | dates |
-| `locked`, `previous` | whether it is locked, and the version a rollback goes back to |
-
-For an app that isn't installed, `info` describes its catalog announcement:
-publisher, version, urls, hash, homepage, license, architectures, tags, who
-recommends it and its description.
+If `<app>` is not installed, `info` queries the catalog and prints the
+announcement metadata (publisher, version, URLs, SHA-256, homepage, license,
+architectures, tags, recommendation count, and description).
 
 ## Running
 
-Installed apps are on your `PATH` and in the menu, but naml can also start
-them, passing any arguments along:
+Installed apps are linked into `~/.local/bin`, or can be invoked through naml:
 
 ```sh
-naml run <app> [args…]    # or: naml x
+naml run <app> [args…]    # alias: naml x
 naml run helix --health
 ```
 
-naml replaces itself with the app, so signals and exit codes behave as if
-you had run it directly.
+`naml run` `exec`s the target binary directly.
 
 ## Removing
 
 ```sh
-naml remove <app>…    # or: naml rm, naml uninstall
+naml remove <app>…    # aliases: naml rm, naml uninstall
 ```
 
-naml asks for confirmation (skip it with `-y`), then removes the app's files,
-its previous version, its launcher, its icon and its command. A command in
-`~/.local/bin` that isn't one of naml's links is never touched.
+Prompts for confirmation (pass `-y` to skip) and deletes the app directory,
+previous version, launcher, icon, and `~/.local/bin` symlink. Files in
+`~/.local/bin` that do not symlink into naml's directories are left untouched.
 
 ## Locking
 
 ```sh
-naml lock <app>      # never update it
-naml unlock <app>    # update it again
+naml lock <app>
+naml unlock <app>
 ```
 
-`naml update` skips locked apps, including when it runs in the
-[background](@/docs/guide/updating.md#automatic-updates).
+Locked apps are skipped by `naml update`, including background timer runs.
 
-## Answering for scripts
+## Non-interactive flags
 
-Every command takes `-y`/`--yes` to answer yes to every question, and
-`-q`/`--quiet` to print only errors.
+Pass `-y` / `--yes` to auto-confirm prompts, and `-q` / `--quiet` to suppress
+non-error output.

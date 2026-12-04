@@ -1,6 +1,6 @@
 base_url = "https://andunieee.github.io/naml"
 title = "naml"
-description = "install, update and integrate portable linux apps: AppImages, static binaries and archives"
+description = "Install, update, and integrate portable Linux apps: AppImages, static binaries, and archives."
 theme = "adidoks"
 default_language = "en"
 compile_sass = true

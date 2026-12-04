@@ -1,60 +1,51 @@
 +++
 title = "Updating"
-description = "How naml finds and applies updates, rollbacks and automatic updates."
+description = "Update apps, roll back to previous versions, and configure systemd timers."
 weight = 40
-
-[extra]
-lead = "`naml update` checks every app (or the ones you name), shows what changed, and updates them after asking."
 +++
 
 ## Updating apps
 
 ```sh
-naml update                # everything (aliases: naml up, naml upgrade)
-naml update helix obsidian # just these
-naml update --check        # only tell what can be updated
+naml update                # all unlocked apps (aliases: up, upgrade)
+naml update helix obsidian # specific apps
+naml update --check        # check without installing
 ```
 
-Locked apps are skipped. Each update is applied on its own: if one fails, the
-others still go through.
+Each app updates independently; a failure on one does not abort the others.
+Custom names, [executable overrides](@/docs/guide/customizing.md#choosing-the-executable)
+(if the path still exists in the new archive), and
+[launcher edits](@/docs/guide/customizing.md#launchers) are preserved.
 
-## Where updates come from
+## Update mechanisms
 
-How an app is updated depends on where it came from:
-
-| source | how naml knows there's a new version | what it downloads |
+| Source | Update check | Download |
 |---|---|---|
-| catalog | the publisher replaced its announcement with one pointing to a different file | that file, checked against its sha256; for AppImages with update information, a zsync delta when it gives the published hash |
-| AppImage with update information | the `.zsync` file it points to describes a different file | only the changed blocks, with zsync |
-| GitHub repository | a newer release has an asset shaped like the installed one | that asset |
-| url | the server's `ETag`/`Last-Modified` changed | the file again; nothing changes if it is the same |
+| Catalog | Newer event with a different SHA-256 | Full download verified against SHA-256, or zsync delta if embedded update info yields the same SHA-256 |
+| AppImageUpdate | `.zsync` SHA-1 differs from installed file | Changed blocks via HTTP Range requests (`zsync\|<url>` or `gh-releases-zsync\|<owner>\|<repo>\|<tag>\|<pattern>`) |
+| GitHub repository | Newer release has an asset matching the installed filename pattern | Matching release asset |
+| Direct URL | `ETag` or `Last-Modified` header changed | Full download (no-op if SHA-256 is unchanged) |
 
-Update information is the AppImageUpdate kind embedded in an AppImage:
-`zsync|<url>` and `gh-releases-zsync|<owner>|<repo>|<tag>|<pattern>`, with the
-`latest`, `latest-pre` and `latest-all` tags.
-[How updates work](@/docs/internals/updates.md) has the full decision tree.
-
-What you set by hand survives updates: your
-[chosen executable](@/docs/guide/customizing.md#choosing-the-executable)
-(as long as the new version still has it), your
-[launcher edits](@/docs/guide/customizing.md#launchers) and the app's name.
+See [How updates work](@/docs/internals/updates.md) for the full resolution
+order.
 
 ## Rolling back
 
-Every update keeps the version it replaced. To go back to it:
+Updating moves the previous installation to `previous/<slug>/`. Swap it back
+with:
 
 ```sh
-naml rollback <app>    # or: naml downgrade
-naml lock <app>        # optional: stay there
+naml rollback <app>    # alias: naml downgrade
+naml lock <app>        # optional: prevent re-updating
 ```
 
-A rollback swaps the current and previous versions, so running it again
-undoes it. `naml list` shows `rollback available` for apps that have a
-previous version.
+`rollback` swaps the current and previous versions, so running it a second time
+restores the newer version.
 
 ## Automatic updates
 
-naml can update apps in the background with a systemd timer:
+Configure a systemd user timer to run `naml update --yes --quiet` in the
+background:
 
 ```sh
 naml autoupdate enable
@@ -63,10 +54,7 @@ naml autoupdate disable
 ```
 
 `enable` writes `naml-update.service` and `naml-update.timer` to
-`~/.config/systemd/user/` and starts the timer. It runs
-`naml update --yes --quiet` ten minutes after boot and then every twelve
-hours, with up to half an hour of random delay, and catches up on runs
-missed while the machine was off.
-
-With [`--system`](@/docs/guide/system-wide.md), the units go to
-`/etc/systemd/system/` and update the apps installed for everyone as root.
+`~/.config/systemd/user/` (10 minutes after boot and every 12 hours, with
+`Persistent=true` and up to 30 minutes of randomized delay). Pass
+[`--system`](@/docs/guide/system-wide.md#automatic-updates) to install the timer
+in `/etc/systemd/system/`.

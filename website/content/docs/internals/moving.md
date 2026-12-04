@@ -1,57 +1,48 @@
 +++
 title = "Moving apps"
-description = "How naml move hands an app between your space and the system's without root touching your home."
+description = "How naml move transfers apps between user and system scopes."
 weight = 80
-
-[extra]
-lead = "Each side's database is only opened by its owner. Your naml does your side and asks a naml running as root for the system side, handing the app over as json."
 +++
 
-## To the system
+Each scope's database is opened only by its owner. `naml move` runs as the
+calling user and invokes `naml --system` via `sudo` (or `doas`) to exchange the
+app's record as JSON over stdio.
+
+## User to system
 
 ```mermaid
 sequenceDiagram
-  participant u as naml (you)
-  participant r as naml --system (root, through sudo)
-  u->>u: find the app in your database
-  u->>r: __receive, with the app's record and paths as json on stdin
-  r->>r: check that the files belong to you
-  r->>r: copy them to /opt/naml, readable by everyone
-  r->>r: write its launcher, icon and command; save it
-  r-->>u: done
-  u->>u: remove your copy
+  participant u as naml (user)
+  participant r as naml --system (root)
+  u->>u: read app record from user DB
+  u->>r: __receive (JSON record and paths on stdin)
+  r->>r: verify source files are owned by calling user
+  r->>r: copy app & previous version to /opt/naml (world-readable)
+  r->>r: create system launcher, icon, and symlink; save to system DB
+  r-->>u: exit 0
+  u->>u: remove user copy
 ```
 
-## To you
+## System to user
 
 ```mermaid
 sequenceDiagram
-  participant u as naml (you)
-  participant r as naml --system (root, through sudo)
-  u->>r: __send app
-  r-->>u: the app's record and paths, as json on stdout
-  u->>u: copy the files from /opt/naml (readable by everyone)
-  u->>u: write its launcher, icon and command; save it
-  u->>r: --system remove app
-  r->>r: remove the system copy
+  participant u as naml (user)
+  participant r as naml --system (root)
+  u->>r: __send <app>
+  r-->>u: JSON record and paths on stdout
+  u->>u: copy files from /opt/naml
+  u->>u: create user launcher, icon, and symlink; save to user DB
+  u->>r: --system remove <app>
+  r->>r: remove system copy
 ```
 
-## What carries over
+## Guarantees
 
-The whole record moves: the app's name, its id, its lock, its hand-picked
-executable, its launcher edits and its catalog announcement. The previous
-version is copied too, so rollbacks still work. The launcher, icon and
-command are created fresh on the new side, and removed from the old one.
-
-## Safety
-
-- If the receiving side fails, nothing is removed from the sending side. If
-  removing the system copy fails after a move to you, naml says so and tells
-  you how to remove it.
-- `__receive` only copies directories owned by the user who ran `sudo`, so
-  being allowed to run naml as root doesn't let anyone copy root-only files
-  into world-readable `/opt`.
-- `naml move` refuses to run under `sudo` itself, as root's own apps would
-  then be "your" side.
-- The `__receive` and `__send` commands are hidden: they are only meant to be
-  called by `naml move`.
+- All metadata, overrides, lock state, and the rollback version in `previous/`
+  are preserved.
+- If the receiving side fails, the source installation is left untouched.
+- `__receive` verifies that source directories are owned by `$SUDO_UID` before
+  copying them into world-readable `/opt/naml`.
+- `naml move` refuses to run directly under `sudo` so the user scope always
+  resolves to the unprivileged caller's home directory.

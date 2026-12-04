@@ -1,55 +1,38 @@
 +++
 title = "Publishing apps"
-description = "Announce your app in the catalog, by hand or from GitHub Actions."
+description = "Publish app announcements to the catalog via CLI or GitHub Actions."
 weight = 80
-
-[extra]
-lead = "Anyone with a nostr identity can announce an app: naml hashes the file, reads what it can from it, and publishes a signed event."
 +++
 
-## With naml publish
+## CLI
+
+Log in with a signing key (`nsec1…` or `bunker://…`), or set `NAML_SECRET_KEY`
+in the environment, and run `naml publish`:
 
 ```sh
-naml login nsec1…    # or a bunker:// signer
 naml publish https://github.com/me/app/releases/download/v1.2.0/App-x86_64.AppImage \
   --id my-app --summary "does things" --web https://example.com --license MIT
 ```
 
-naml downloads the file (or hashes a local copy given with `--file`), and
-records its sha256 and size. It detects what it can:
+naml hashes the file (downloading the first URL, or reading `--file <path>`
+locally) and automatically detects:
 
-- the **format**, from the file's contents;
-- the **architecture**, from the ELF header of AppImages and binaries;
-- for AppImages, the **name**, **summary**, **version** and **categories**
-  from the embedded desktop entry, and the **update information** from the
-  ELF section that holds it.
+- **Format** from the file magic bytes
+- **Architecture** from the ELF header (AppImages and static binaries)
+- **Name, summary, version, categories, and update info** from the embedded
+  `.desktop` entry and ELF sections of an AppImage
 
-Anything you pass explicitly wins over what naml detects. `--dry-run` prints
-the event without publishing it. Publishing again with the same `--id`
-replaces the announcement, and that is how users get the update.
+Explicit flags override detected values. Pass `--dry-run` to print the signed
+event JSON without publishing. Publishing again with the same `--id` replaces
+the previous announcement on relays.
 
-| option | what it sets |
-|---|---|
-| `<urls>…` | where the file can be downloaded, mirrors after the first |
-| `--file <path>` | hash this local file instead of downloading the first url |
-| `--id <id>` | the app's id (its `d` tag); keep it the same across releases |
-| `--name`, `--summary`, `--description` | how the app is shown |
-| `--app-version <version>` | its version |
-| `--icon <url>` | an icon, for apps that don't embed one |
-| `--web <url>`, `--license <spdx>` | homepage and license |
-| `--format <format>` | `appimage`, `binary`, `tar.gz`, `tar.xz`, `tar.zst`, `tar.bz2`, `tar` or `zip` |
-| `--exec <path>` | for archives, the executable inside it |
-| `--update <info>` | AppImageUpdate update information |
-| `--arch <arch>` | supported architectures, repeatable |
-| `-t`, `--tag <tag>` | categories or keywords, repeatable |
-| `--dry-run` | print instead of publishing |
+See [`naml publish` options](@/docs/reference/commands.md#publish-options) for the full
+flag list, and [The catalog protocol](@/docs/internals/catalog.md) for the event
+schema.
 
-For CI, set the secret key in `NAML_SECRET_KEY` instead of logging in, so
-nothing is stored.
+## GitHub Actions
 
-## From GitHub Actions
-
-The repository is also a GitHub Action that runs `naml publish` for you:
+Use `andunieee/naml@v1` in release workflows:
 
 ```yaml
 - uses: andunieee/naml@v1
@@ -59,16 +42,7 @@ The repository is also a GitHub Action that runs `naml publish` for you:
     id: my-app
 ```
 
-Two detailed guides, written to be followed by coding agents as well as
-people, live in the repository:
+Additional step-by-step guides in the repository:
 
-- [Publishing from GitHub Actions](https://github.com/andunieee/naml/blob/master/docs/publish-from-github-actions.md):
-  the workflow, one announcement per architecture, every input.
-- [Building AppImages that naml can install and update](https://github.com/andunieee/naml/blob/master/docs/build-appimages.md):
-  the AppDir layout, the desktop entry, update information.
-
-## What users see
-
-Users install your app as `<your npub>/<id>`, or just `<id>` when no one else
-uses it. [The catalog protocol](@/docs/internals/catalog.md) documents the
-event format, if you'd rather publish with other tools.
+- [Publishing from GitHub Actions](https://github.com/andunieee/naml/blob/master/docs/publish-from-github-actions.md)
+- [Building AppImages for naml](https://github.com/andunieee/naml/blob/master/docs/build-appimages.md)

@@ -1,143 +1,113 @@
 +++
 title = "How installation works"
-description = "Step by step through naml install: resolving, downloading, unpacking, picking the executable and integrating."
+description = "Target resolution, format detection, archive extraction, executable scoring, and desktop integration."
 weight = 20
-
-[extra]
-lead = "What happens between `naml install <target>` and a working app in your menu."
 +++
-
-## The whole flow
 
 ```mermaid
 flowchart TD
-  start(["naml install target"]) --> kind{"what is it?"}
-  kind -->|"github.com/owner/repo"| gh["ask GitHub for the release<br/>and pick the asset for this machine"]
-  kind -->|"https:// url or a file"| url["use it as it is"]
-  kind -->|"id, author/id, naddr"| cat["look it up in the catalog<br/>check its architectures"]
+  start(["naml install <target>"]) --> kind{"target type"}
+  kind -->|"github.com/owner/repo"| gh["query GitHub release & select asset"]
+  kind -->|"http(s):// or file path"| url["direct URL or local file"]
+  kind -->|"id, author/id, naddr"| cat["resolve catalog event & verify arch"]
   gh --> already
   url --> already
   cat --> already{"already installed?"}
-  already -->|"yes, without #45;#45;force"| stop(["refuse: use naml update"])
-  already -->|"no, or #45;#45;force"| dl["download into a scratch directory<br/>hash it; check the sha256 for catalog apps"]
-  dl --> detect["detect the format from the contents<br/>refuse binaries for another CPU"]
-  detect --> unpack["unpack: extract archives,<br/>remember their top-level directory"]
-  unpack --> id["choose the id and the slug"]
-  id --> pick["pick the executable"]
-  pick --> place["rename the staged directory<br/>into the apps directory"]
-  place --> integ["integrate: launcher, icon, command"]
-  integ --> save[("save the app")]
-  integ -.->|"on error"| undo["remove everything written"]
+  already -->|"yes (no #45;#45;force)"| stop(["abort: use naml update"])
+  already -->|"no, or #45;#45;force"| dl["download to tmp/ & verify SHA-256"]
+  dl --> detect["detect format via magic bytes & check ELF arch"]
+  detect --> unpack["stage files & strip single top-level archive dir"]
+  unpack --> id["derive ID and slug"]
+  id --> pick["select executable"]
+  pick --> place["rename staged dir to apps/<slug>/"]
+  place --> integ["write launcher, icon, and bin symlink"]
+  integ --> save[("commit record to database")]
+  integ -.->|"on error"| undo["roll back created files"]
 ```
 
-## Resolving the target
+## Target resolution
 
-The target is tried as, in order:
+Targets are matched in order:
 
-1. a **GitHub repository** url (`github.com/<owner>/<repo>`, optionally with
-   `/releases/tag/<tag>`); direct release downloads are urls, not
-   repositories;
-2. an **http(s) url**, a `file://` url, or a path to an **existing file**;
-3. otherwise a **catalog reference**: an `naddr`, `<author>/<id>`, or a bare
-   id.
+1. **GitHub repository** (`github.com/<owner>/<repo>`, optionally with
+   `/releases/tag/<tag>`). Direct asset URLs (`…/releases/download/…`) fall
+   through to URL handling.
+2. **URL or local path** (`http(s)://`, `file://`, or an existing filesystem
+   path).
+3. **Catalog reference** (`naddr`, `<author>/<id>`, or bare `<id>`).
 
-An app is already installed when its *address* is: `<pubkey>:<id>` for
-catalog apps, `github:<owner>/<repo>`, `url:<url>` or `file:<path>`. With
-`--force`, the old installation is removed first and its
-[hand edits](@/docs/guide/customizing.md) are carried over.
+Each app is uniquely identified by its address (`<pubkey>:<id>`,
+`github:<owner>/<repo>`, `url:<url>`, or `file:<path>`). With `--force`, the
+existing installation is replaced while preserving user overrides.
 
-For GitHub, the [asset rules](@/docs/guide/installing-apps.md#from-a-github-repository)
-decide which file is downloaded.
+## Downloading and format detection
 
-## Downloading
+Downloads stream into a temporary directory under naml's `tmp/` (on the same
+filesystem as `apps/` for atomic renames) while computing the SHA-256 digest.
+Catalog apps iterate through mirror URLs until one matches the published hash.
+HTTP `ETag` and `Last-Modified` headers are saved for future update checks.
 
-The file goes into a fresh scratch directory under naml's `tmp/`, which is on
-the same filesystem as the apps, so it can later be renamed into place. The
-sha256 is computed while downloading. For catalog apps, each mirror url is
-tried in turn until one gives the published hash. The server's `ETag` or
-`Last-Modified` is remembered, to notice later when a url's file changes.
+Format is determined from magic bytes:
 
-## Detecting the format
-
-naml looks at the first bytes of the file, not its name:
-
-| magic | format |
+| Magic bytes | Format |
 |---|---|
 | `\x7fELF` with `AI` at offset 8 | AppImage |
-| other `\x7fELF` | static binary |
-| `1f 8b` | tar.gz |
-| `fd 37 7a 58 5a 00` | tar.xz |
-| `28 b5 2f fd` | tar.zst |
-| `BZh` | tar.bz2 |
-| `PK\x03\x04` | zip |
-| `ustar` at offset 257 | tar |
+| Other `\x7fELF` | Static binary |
+| `1f 8b` | `tar.gz` |
+| `fd 37 7a 58 5a 00` | `tar.xz` |
+| `28 b5 2f fd` | `tar.zst` |
+| `BZh` | `tar.bz2` |
+| `PK\x03\x04` | `zip` |
+| `ustar` at offset 257 | `tar` |
 
-AppImages and binaries whose ELF header names another CPU are refused.
+ELF files targeting a different CPU architecture are rejected. Archives are
+extracted into the staging directory while rejecting path traversal outside the
+root; if the archive contains a single top-level directory, its contents are
+hoisted one level and the directory name is recorded.
 
-## Unpacking
+## Deriving the ID and slug
 
-Single files (AppImages and binaries) are moved into the staging directory
-as they are. Archives are extracted there, keeping file permissions and
-refusing entries that would land outside it. When an archive holds a single
-top-level directory (`Telegram/`, `helix-25.01-x86_64-linux/`), its contents
-are moved up one level and the directory's name is remembered.
+- **Catalog apps:** publisher's `d` tag.
+- **GitHub apps:** repository name (unless `--id` is set).
+- **URLs and local files** (unless `--id` is set): derived from the archive's
+  top-level directory (ignoring generic names like `bin`, `dist`, `release`),
+  then the post-redirect or `Content-Disposition` filename, then the URL path
+  basename.
 
-## Choosing the id and the slug
+Derived names are lowercased and truncated before the first version or
+architecture token (`Obsidian-1.5.3-x86_64.AppImage` → `obsidian`,
+`helix-25.01-x86_64-linux` → `helix`), defaulting to `app` if empty.
 
-Catalog apps have their publisher's id. GitHub apps take the repository
-name, unless you pass `--id`. For urls and files without `--id`, naml looks
-for a meaningful name, in order:
+The **slug** (used for on-disk paths) defaults to `--name` if given, otherwise
+the ID. Collisions append a short prefix of the publisher's `npub` (for catalog
+apps) or `-2`, `-3`, etc.
 
-1. the archive's top-level directory, unless it is a generic one like `bin`,
-   `dist` or `release`;
-2. if the url said nothing (`…/download/linux`), the file name the server
-   gave, after redirects or from `Content-Disposition`;
-3. the last part of the url or the file name.
+## Selecting the executable
 
-Names are cleaned up the same way each time: lowercased, cut at the first
-part that looks like a version or an architecture, so
-`Obsidian-1.5.3-x86_64.AppImage` becomes `obsidian` and
-`helix-25.01-x86_64-linux` becomes `helix`. If nothing is left, the id is
-`app`.
+AppImages and static binaries are stored as `<slug>.AppImage` and `<slug>`. For
+archives, naml selects an executable in order:
 
-The **slug**, which names the app's files, is your `--name` if you gave one,
-otherwise the id, made unique with a suffix if needed: a short piece of the
-publisher's npub for catalog apps, then `-2`, `-3`, …
-
-## Picking the executable
-
-AppImages are stored as `<slug>.AppImage`, binaries as `<slug>`, so their
-paths don't change across updates. For archives, the executable is, in order
-of preference:
-
-1. the one you [chose by hand](@/docs/guide/customizing.md#choosing-the-executable)
-   (on reinstalls and updates);
-2. the publisher's `exec` path, for catalog apps;
-3. the best-scoring program in the tree.
-
-Every file that is executable and starts like a program (an ELF header or a
-`#!` line) is scored:
+1. User override from [`naml set <app> exec`](@/docs/guide/customizing.md#choosing-the-executable)
+2. Publisher `exec` tag (for catalog apps)
+3. Highest-scoring executable file (ELF or `#!` script, excluding `.so`
+   libraries):
 
 ```mermaid
 flowchart LR
-  f["each program in the archive"] --> a["minus its depth"]
-  a --> b["+100 if named exactly like the app<br/>+30 if its name contains the app's"]
-  b --> c["+10 if it is in a bin/ directory"]
-  c --> d["-20 for .sh scripts, updaters,<br/>uninstallers, crash reporters, sandboxes"]
-  d --> e["highest score wins,<br/>ties go to the biggest file"]
+  f["candidate executable"] --> a["-1 per directory depth"]
+  a --> b["+100 exact name match<br/>+30 substring match"]
+  b --> c["+10 inside bin/"]
+  c --> d["-20 for .sh, updaters,<br/>uninstallers, crash reporters, sandboxes"]
+  d --> e["highest score wins<br/>(ties broken by file size)"]
 ```
 
-The names it is compared with are the slug, the id, the app's display name
-and the archive's top-level directory. Shared libraries (`.so`) are never
-picked.
+Candidate filenames are matched against the slug, ID, display name, and stripped
+archive root directory name.
 
-## Integrating
+## Integration and commit
 
-Once the files are in place, naml writes the
-[launcher and icon](@/docs/internals/desktop-integration.md) and links the
-command `~/.local/bin/<name>` to the executable. An existing file there that
-isn't one of naml's own links is left alone, with a warning.
-
-The app is saved in the [database](@/docs/internals/database.md) only after
-everything worked. If anything fails, the launcher, icon, command and app
-directory written so far are removed again.
+After moving the staged directory to `apps/<slug>/`, naml writes the
+[launcher and icon](@/docs/internals/desktop-integration.md), symlinks
+`~/.local/bin/<name>` (warning without overwriting if a non-naml file already
+exists there), and commits the record to the [database](@/docs/internals/database.md).
+Any error during integration removes all files created during the run.

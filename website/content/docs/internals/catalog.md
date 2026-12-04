@@ -1,38 +1,33 @@
 +++
 title = "The catalog protocol"
-description = "The nostr events behind naml's catalog: app announcements, recommendations and relay sets."
+description = "Nostr event schemas for app announcements, recommendations, and relay sets."
 weight = 70
-
-[extra]
-lead = "The catalog is made of signed nostr events. Anyone can publish them with naml or any other nostr tool."
 +++
 
-## App announcements: kind 32284
+## App announcements (`kind: 32284`)
 
-An app is one addressable event of kind `32284`. Its address is
-`32284:<pubkey>:<d>`: the publisher's key and the app's id. Publishing a new
-event with the same `d` replaces the old one, and that is how updates are
-announced.
+Each app is an addressable event of kind `32284` (`32284:<pubkey>:<d>`).
+Publishing a newer event with the same `d` tag replaces the previous release.
 
-| tag | required | meaning |
+| Tag | Required | Description |
 |---|---|---|
-| `d` | yes | the app's id, unique among the publisher's apps |
-| `url` | yes, repeatable | where to download the file; extra ones are mirrors |
-| `x` | yes | the file's sha256, lowercase hex |
-| `name` | | display name |
-| `summary` | | one line about the app |
-| `version` | | its version |
-| `icon` | | an image url |
-| `web` | | homepage |
-| `license` | | license |
-| `t` | repeatable | categories or keywords |
-| `arch` | repeatable | supported architectures: `x86_64`, `aarch64`, … (none means any) |
-| `format` | | `appimage`, `binary`, `tar.gz`, `tar.xz`, `tar.zst`, `tar.bz2`, `tar` or `zip` (sniffed from the file when missing) |
-| `exec` | | for archives, the path of the executable inside it |
-| `update` | | AppImageUpdate update information, for delta updates |
-| `size` | | file size in bytes |
+| `d` | Yes | App ID (unique per publisher) |
+| `url` | Yes (repeatable) | Download URLs (subsequent entries act as mirrors) |
+| `x` | Yes | Lowercase hex SHA-256 of the file |
+| `name` | | Display name |
+| `summary` | | One-line summary |
+| `version` | | Version string |
+| `icon` | | Icon URL |
+| `web` | | Homepage URL |
+| `license` | | SPDX license identifier |
+| `t` | Repeatable | Categories or keywords |
+| `arch` | Repeatable | Target architectures (`x86_64`, `aarch64`, …; omit for arch-independent) |
+| `format` | | `appimage`, `binary`, `tar.gz`, `tar.xz`, `tar.zst`, `tar.bz2`, `tar`, or `zip` |
+| `exec` | | Relative executable path inside an archive |
+| `update` | | AppImageUpdate string for delta updates |
+| `size` | | File size in bytes |
 
-The content is a free-form description.
+`content` holds an optional plain-text description:
 
 ```json
 {
@@ -53,41 +48,35 @@ The content is a free-form description.
 }
 ```
 
-## Recommendations: kind 10284
+## Recommendations (`kind: 10284`)
 
-A user's recommended apps are a replaceable list of kind `10284`, with one
-`a` tag per app, in the NIP-51 style:
+A replaceable NIP-51 list with one `a` tag per recommended app:
 
 ```json
 { "kind": 10284, "tags": [["a", "32284:<pubkey>:my-app"], ["a", "32284:<pubkey>:other"]] }
 ```
 
-## Catalog servers: kind 30002, d=naml
+## Relay sets (`kind: 30002`, `d=naml`)
 
-The relays a user uses for naml are a NIP-51 relay set (kind `30002`) with
-`d` set to `naml` and one `relay` tag per relay.
+A NIP-51 relay set (`kind: 30002`) with `["d", "naml"]` and one `["relay", "<url>"]`
+tag per relay.
 
-## How sync uses them
+## Sync flow
 
 ```mermaid
 sequenceDiagram
   participant n as naml
-  participant r as catalog servers
-  n->>r: kind 3 by you: who do you follow?
-  r-->>n: your follow list
-  n->>r: kinds 10284 and 30002 by your follows
-  r-->>n: their recommendations and relay sets
-  Note over n: add the 8 relays your follows list most
-  n->>r: every kind 32284 (up to 2000)
-  n->>r: kind 32284 for each recommended app, by author and d
-  r-->>n: announcements
-  Note over n: keep the newest event per address,<br/>count who recommends each,<br/>replace the local catalog
+  participant r as Nostr relays
+  n->>r: kind 3 (follow list for logged-in user)
+  r-->>n: followed pubkeys
+  n->>r: kinds 10284 & 30002 from followed pubkeys
+  r-->>n: recommendations and relay sets
+  Note over n: add top 8 relays from follows
+  n->>r: kind 32284 (up to 2000 general + specific recommended addresses)
+  r-->>n: app announcements
+  Note over n: deduplicate by newest event per address,<br/>tally recommendations, replace Listing table
 ```
 
-Without a [login](@/docs/guide/catalog.md#your-identity), only the
-announcements are fetched. Updates, and installs given as `<author>/<id>`,
-skip the local catalog and ask the catalog servers directly for the newest
-announcement, by author and `d`.
-
-Signing uses a secret key or a NIP-46 remote signer (`bunker://`). In CI, the
-`NAML_SECRET_KEY` environment variable provides the key without storing it.
+Without a configured identity, `sync` only fetches `kind: 32284` events.
+`naml update` and qualified `naml install <author>/<id>` queries bypass the
+local cache and query relays directly by author and `d` tag.

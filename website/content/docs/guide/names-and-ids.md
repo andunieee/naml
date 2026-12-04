@@ -1,71 +1,53 @@
 +++
 title = "Names, ids and authors"
-description = "How apps are identified, and how to refer to them in commands."
+description = "How apps are identified and referenced in commands."
 weight = 20
-
-[extra]
-lead = "Every installed app has an id, an author, and optionally a name of your own. Commands accept any of them."
 +++
 
-## The pieces
+## Identifiers
 
-| | example | where it comes from |
+| Field | Example | Source |
 |---|---|---|
-| **id** | `helix`, `telegram` | the publisher's `d` tag for catalog apps; for the others, the archive's top-level directory, the file name or the repository name, or `--id` |
-| **author** | `npub1…`, `github.com/helix-editor`, `telegram.org`, `local` | the publisher's public key for catalog apps; for the others, where the app came from |
-| **name** | `hx` | yours, set with `--name` or `naml rename`; optional |
-| **slug** | `telegram`, `telegram-2` | naml's internal handle, used for file names: the name if there is one, otherwise the id, with a suffix when it is already taken |
+| **id** | `helix`, `telegram` | Publisher `d` tag (catalog); repository name (GitHub); archive root directory, filename, or `--id` (URL/local) |
+| **author** | `npub1…`, `github.com/helix-editor`, `telegram.org`, `local` | Publisher public key (catalog); `github.com/<owner>` (GitHub); domain without `www.` (URL); `local` (file) |
+| **name** | `hx` | Optional custom name set via `--name` or `naml rename` |
+| **slug** | `telegram`, `telegram-2` | On-disk identifier: custom name if set, otherwise `id` (with a disambiguating suffix if taken) |
 
-`<author>/<id>` is what `naml info` shows as the app's id:
+`naml info` displays `<author>/<id>` as the app's `id`:
 
 ```text
           name  telegram
             id  telegram.org/telegram
 ```
 
-The author of an app that didn't come from the catalog is:
+## Referencing apps
 
-- `github.com/<owner>` for GitHub repositories;
-- the url's domain (without `www.`) for urls;
-- `local` for local files.
+Commands that take `<app>` accept any of:
 
-## Referring to apps
-
-Wherever a command takes an app, you can give:
-
-1. its **name**;
-2. its **slug**;
-3. its **id**, when no other installed app has the same one;
-4. `<author>/<id>`, which always works.
-
-```sh
-naml info hx
-naml info helix
-naml info github.com/helix-editor/helix
-```
+1. Custom **name** (`hx`)
+2. **Slug**
+3. **ID** (`helix`), if unique among installed apps
+4. **`<author>/<id>`** (`github.com/helix-editor/helix`)
 
 Shell [completions](@/docs/getting-started/installation.md#shell-completions)
-offer the names and ids of your installed apps, and the qualified form when
-an id is ambiguous.
+complete names and IDs, falling back to `<author>/<id>` when an ID is ambiguous.
 
 ## Renaming
 
 ```sh
-naml rename telegram tg   # or: naml name telegram tg
-naml rename tg            # drop the name again
+naml rename telegram tg   # alias: naml name
+naml rename tg            # clear custom name and revert to ID
 ```
 
-The command in `~/.local/bin` follows the name, and so do the app's
-directory and launcher, so nothing internal keeps the old name.
+Renaming updates the `~/.local/bin` symlink, app directory, and `.desktop`
+launcher filename.
 
-## Changing the id
+## Changing the ID
 
-The id of an app that didn't come from the catalog can be changed:
+For non-catalog apps, override the derived ID:
 
 ```sh
 naml set app id telegram
 ```
 
-If the app had no name of its own, its displayed name follows the id too.
-Catalog apps keep the id their publisher gave them, since it is how updates
-find them.
+Catalog apps keep their publisher-assigned ID so updates continue to resolve.

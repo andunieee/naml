@@ -1,11 +1,10 @@
 +++
 title = "The database"
-description = "What naml stores, and how its schema evolves."
+description = "Database schema, migrations, and CLI inspection."
 weight = 60
-
-[extra]
-lead = "naml keeps its state in a single redb file, through orangedb: typed tables, unique indexes and automatic migrations."
 +++
+
+naml stores its state in a single `redb` file managed by `orangedb`.
 
 ## Tables
 
@@ -13,17 +12,17 @@ lead = "naml keeps its state in a single redb file, through orangedb: typed tabl
 erDiagram
   App {
     string slug PK
-    string petname UK "your name for it"
+    string petname UK "custom name"
     string address UK "pubkey:d, github:o/r, url:u, file:p"
-    string d "its id"
-    string exec "the executable"
-    string exec_override "chosen by hand"
-    list desktop_overrides "launcher edits"
+    string d "app id"
+    string exec "selected executable"
+    string exec_override "manual executable override"
+    list desktop_overrides "launcher key edits"
   }
   Listing {
     string address PK "pubkey:d"
-    string event "the announcement, as json"
-    list recommended_by "pubkeys of follows"
+    string event "signed event JSON"
+    list recommended_by "recommender pubkeys"
   }
   Recommendation {
     string address PK
@@ -38,54 +37,31 @@ erDiagram
   }
 ```
 
-### App
+- **`App`:** one row per installed app, including source metadata (`pubkey`,
+  `name`, `summary`, `version`, `format`, `source_url`, `sha256`, `size`,
+  `event`, `event_created_at`, `http_validator`, `update_info`), paths (`root`,
+  `icon_url`, `icon_file`, `desktop_file`, `bin_link`), flags (`desktop_wanted`,
+  `integrate`, `locked`), rollback state (`previous_sha256`, `previous_version`,
+  `previous_exec`), and timestamps (`installed_at`, `updated_at`).
+- **`Listing`:** local catalog cache holding the latest announcement JSON per
+  `pubkey:d` and the followed accounts that recommend it. Replaced atomically on
+  `naml sync`.
+- **`Recommendation`, `UserRelay`, `Setting`:** local recommendation overrides,
+  user-configured relays, identity keys (`pubkey`, `secret`, `bunker`), and the
+  last sync timestamp.
 
-One row per installed app. Besides the fields above:
+## Migrations and inspection
 
-| field | meaning |
-|---|---|
-| `pubkey` | the publisher, for catalog apps |
-| `name`, `summary`, `version` | how it is shown |
-| `format`, `source_url`, `sha256`, `size` | the installed file |
-| `root` | the app's directory |
-| `icon_url`, `icon_file` | where its icon came from, and where it is |
-| `desktop_file`, `desktop_wanted`, `integrate` | its launcher, whether you asked for one, and whether it may have one at all (`--no-desktop`) |
-| `bin_link` | its command |
-| `update_info` | AppImageUpdate information |
-| `event`, `event_created_at` | the catalog announcement it was installed from |
-| `http_validator` | the url's `ETag` or `Last-Modified` |
-| `previous_sha256`, `previous_version`, `previous_exec` | the version a rollback goes back to |
-| `locked` | whether updates skip it |
-| `installed_at`, `updated_at` | timestamps |
+`orangedb` embeds a compile-time schema fingerprint for each table and
+automatically migrates changed tables in a single transaction when a newer
+`naml` binary opens an older database.
 
-### Listing
-
-The local copy of the catalog: the newest announcement of each app, as the
-signed event, and which of the people you follow recommend it. `naml sync`
-replaces the whole table, so apps that vanished from the catalog servers go
-away.
-
-### Recommendation, UserRelay, Setting
-
-Your manual changes to the recommendations list, the catalog servers you
-added, and settings: your identity (`pubkey`, and `secret` or `bunker` with
-its client key) and the time of the last sync.
-
-## Migrations
-
-orangedb computes a fingerprint of every table's layout at compile time.
-When a newer naml opens a database written by an older one, it migrates the
-changed tables row by row, in one transaction, before doing anything else.
-An older naml can't open a newer database.
-
-## Inspecting it
-
-The database is locked while naml runs. Between runs, the `orangedb`
-command-line tool can read it, since the file records its own schema:
+Because the database embeds its own schema, you can inspect it directly when
+`naml` is not running:
 
 ```sh
 cargo install orangedb-cli
-orangedb ~/.local/share/naml/naml.redb            # tables and row counts
-orangedb ~/.local/share/naml/naml.redb dump App   # every installed app
-orangedb ~/.local/share/naml/naml.redb history    # every schema it went through
+orangedb ~/.local/share/naml/naml.redb            # list tables and row counts
+orangedb ~/.local/share/naml/naml.redb dump App   # dump installed apps
+orangedb ~/.local/share/naml/naml.redb history    # view schema migration history
 ```

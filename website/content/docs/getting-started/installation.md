@@ -1,17 +1,13 @@
 +++
 title = "Installing naml"
-description = "Get the naml binary, put it on your PATH and set up shell completions."
+description = "Install the naml binary and set up shell completions."
 weight = 20
-
-[extra]
-lead = "naml is a single static binary. Download it, put it on your PATH, done."
 +++
 
 ## Prebuilt binaries
 
-Static binaries for `x86_64` and `aarch64` are published on the
-[releases page](https://github.com/andunieee/naml/releases). They are built
-against musl, so they run on any distribution without extra libraries.
+Static musl binaries for `x86_64` and `aarch64` are available on the
+[releases page](https://github.com/andunieee/naml/releases).
 
 ```sh
 arch=$(uname -m)
@@ -27,17 +23,16 @@ curl -fsSL "https://github.com/andunieee/naml/releases/latest/download/naml-$tar
 chmod +x ~/.local/bin/naml
 ```
 
-Make sure `~/.local/bin` is on your `PATH` (most distributions add it when it
-exists), then check:
+Ensure `~/.local/bin` is on your `PATH`, then verify:
 
 ```sh
 naml --version
 ```
 
-### For every user
+### System-wide binary
 
-If you also want to [install apps for everyone](@/docs/guide/system-wide.md)
-and update them automatically as root, put naml where only root can change it:
+To use [system-wide automatic updates](@/docs/guide/system-wide.md#automatic-updates),
+install the binary to a root-owned path:
 
 ```sh
 sudo install -m 755 ~/.local/bin/naml /usr/local/bin/naml
@@ -45,7 +40,7 @@ sudo install -m 755 ~/.local/bin/naml /usr/local/bin/naml
 
 ## From source
 
-naml is written in Rust (edition 2024):
+Requires a Rust toolchain supporting edition 2024:
 
 ```sh
 git clone https://github.com/andunieee/naml
@@ -56,14 +51,14 @@ install -m 755 target/release/naml ~/.local/bin/naml
 
 ## Shell completions
 
-`naml completions <shell>` prints a completion script for `bash`, `zsh`,
-`fish`, `elvish` or `powershell`:
+`naml completions <shell>` generates completions for `bash`, `zsh`, `fish`,
+`elvish`, or `powershell`:
 
 ```sh
 # bash
 naml completions bash > ~/.local/share/bash-completion/completions/naml
 
-# zsh (make sure ~/.zfunc is in your $fpath)
+# zsh (ensure ~/.zfunc is in $fpath)
 mkdir -p ~/.zfunc
 naml completions zsh > ~/.zfunc/_naml
 
@@ -71,19 +66,14 @@ naml completions zsh > ~/.zfunc/_naml
 naml completions fish > ~/.config/fish/completions/naml.fish
 ```
 
-Open a new shell afterwards. Completions cover commands, flags and fixed
-values, and the names and ids of your installed apps are completed
-dynamically. The scripts call `naml` again while completing, so keep it on
-your `PATH`, and regenerate the script after upgrading naml.
+Completions invoke `naml` at runtime to complete installed app names and IDs.
+Regenerate the script after upgrading `naml`.
 
-## What naml needs
+## Optional dependencies
 
-Nothing beyond a Linux kernel and a home directory. A few optional tools are
-used when they are there:
-
-| tool | used for |
+| Tool | Used for |
 |---|---|
-| `update-desktop-database` | refreshing the menu cache after a launcher changes |
-| `systemctl` | [automatic updates](@/docs/guide/updating.md#automatic-updates) with a systemd timer |
-| `sudo` or `doas` | managing apps [installed for everyone](@/docs/guide/system-wide.md) |
-| `$VISUAL` / `$EDITOR` | [`naml desktop edit`](@/docs/guide/customizing.md) |
+| `update-desktop-database` | Refreshing the desktop menu cache after launcher changes |
+| `systemctl` | [Automatic updates](@/docs/guide/updating.md#automatic-updates) via systemd timer |
+| `sudo` or `doas` | Elevating privileges for [`--system`](@/docs/guide/system-wide.md) commands |
+| `$VISUAL` / `$EDITOR` | [`naml desktop edit`](@/docs/guide/customizing.md#launchers) |

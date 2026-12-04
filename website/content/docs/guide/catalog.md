@@ -1,81 +1,68 @@
 +++
 title = "The catalog"
-description = "Finding apps, your identity, recommendations and catalog servers."
+description = "Search apps, manage Nostr identity and recommendations, and configure relays."
 weight = 70
-
-[extra]
-lead = "naml's catalog lives on nostr: publishers sign announcements of their apps, and you see what the people you follow recommend. There is no central server."
 +++
 
-## Searching
+The catalog is built on Nostr: publishers sign app announcements, and search
+ranks results using recommendations from accounts you follow.
+
+## Searching and syncing
 
 ```sh
-naml search editor        # or: naml s
-naml search -r            # only apps recommended by people you follow
-naml info helix           # details of an app that isn't installed
+naml search editor        # alias: naml s
+naml search -r            # filter to apps recommended by accounts you follow
+naml info helix           # inspect a catalog announcement
+naml sync                 # refresh the local catalog cache
 ```
 
-Results are ranked by how well they match the id, the name, the tags, the
-summary and the description, then by how many people you follow recommend
-them (`★3`). Ids used by more than one publisher are shown qualified, as
-`<npub>/<id>`. Installed apps are marked `[installed]`.
+Search ranks matches across `id`, `name`, `tags`, `summary`, and `description`,
+weighted by how many of your follows recommend the app (`★3`). Ambiguous IDs are
+displayed as `<npub>/<id>`.
 
-## Syncing
+`naml sync` fetches app announcements and follow recommendations from relays. It
+runs automatically before `search` or bare-ID `install` when the local cache is
+older than 24 hours. See [The catalog protocol](@/docs/internals/catalog.md) for
+event kinds.
 
-```sh
-naml sync
-```
+## Identity
 
-`sync` refreshes the local copy of the catalog: every app announcement the
-catalog servers have, plus the specific apps recommended by the people you
-follow, found through your follow list and their recommendation lists.
-naml does this by itself when the catalog is more than a day old and you
-search or install by id. [The catalog protocol](@/docs/internals/catalog.md)
-describes the events involved.
-
-## Your identity
-
-You don't need one to install apps. With one, naml knows who you follow, so
-it can show their recommendations, and you can publish.
+An identity is optional for installing apps, but required to weight search by
+your follow list or publish events:
 
 ```sh
-naml login npub1…                 # read-only: recommendations from your follows
-naml login you@example.com        # read-only, through NIP-05
-naml login bunker://…             # a remote signer (NIP-46): can publish
-naml login nsec1…                 # a secret key: can publish
+naml login npub1…                 # read-only: load follows for recommendations
+naml login you@example.com        # read-only via NIP-05
+naml login bunker://…             # NIP-46 remote signer (can publish)
+naml login nsec1…                 # secret key, stored unencrypted in naml.redb (can publish)
 naml whoami
 naml logout
 ```
 
-A secret key given to `login` is stored unencrypted in naml's database
-(`~/.local/share/naml/naml.redb`). A remote signer (`bunker://`) keeps the
-key out of naml altogether. Approve the connection on the signer when asked.
+## Recommendations
 
-## Recommending apps
-
-The catalog apps you have installed are recommended automatically. Adjust the
-list and publish it, so the people who follow you see it:
+Installed catalog apps are included in your local recommendation list
+automatically. Modify and publish the list with:
 
 ```sh
 naml recommend list
-naml recommend add <app>       # installed or not
-naml recommend remove <app>    # even if it is installed
-naml recommend publish
+naml recommend add <app>       # include an app (installed or not)
+naml recommend remove <app>    # exclude an app (even if installed)
+naml recommend publish         # publish kind 10284 list to relays
 ```
 
-Publishing keeps what you recommended from other machines, unless you
-removed it here.
+`publish` merges existing remote entries so recommendations published from other
+machines are preserved unless explicitly removed locally.
 
-## Catalog servers
+## Relays
 
-The catalog servers are nostr relays. naml always uses
-`wss://relay.damus.io`, `wss://nos.lol`, `wss://relay.primal.net` and
-`wss://nostr.mom`. When syncing, it also asks the eight relays most listed
-for naml by the people you follow. Add your own:
+naml queries `wss://relay.damus.io`, `wss://nos.lol`, `wss://relay.primal.net`,
+and `wss://nostr.mom` by default, plus the top 8 relays advertised by accounts
+you follow. Manage custom relays with:
 
 ```sh
 naml servers list
 naml servers add wss://relay.example.com
 naml servers remove wss://relay.example.com
-naml servers publish     # tell your followers which ones you use
+naml servers publish     # publish your relay set (kind 30002, d=naml)
 ```

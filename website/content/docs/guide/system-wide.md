@@ -1,13 +1,11 @@
 +++
-title = "Installing for everyone"
-description = "Apps for every user of the machine with --system, and moving apps between your space and the system's."
+title = "System-wide apps"
+description = "Manage system-wide installations with --system and move apps between user and system scopes."
 weight = 60
-
-[extra]
-lead = "Add `--system` (or `--global`) to any command to work on the apps installed for every user of the machine instead of just your own."
 +++
 
-## Installing for every user
+Pass `--system` (alias `--global`) to any command to manage system-wide apps
+instead of per-user apps:
 
 ```sh
 naml --system install https://telegram.org/dl/desktop/linux
@@ -16,62 +14,40 @@ naml --system update
 naml --system desktop set telegram Categories "Network;Chat;"
 ```
 
-Everything works as it does for your own apps, but in system locations:
+System-wide apps are stored in `/opt/naml` with state in `/var/lib/naml/naml.redb`,
+binaries linked in `/usr/local/bin`, and launchers in
+`/usr/local/share/applications`. See [Files and directories](@/docs/internals/files.md)
+for the full layout.
 
-| what | your apps | apps for everyone |
-|---|---|---|
-| app files | `~/.local/share/naml/apps/` | `/opt/naml/apps/` |
-| previous versions | `~/.local/share/naml/previous/` | `/opt/naml/previous/` |
-| icons and launchers | `~/.local/share/naml/{icons,launchers}/` | `/opt/naml/{icons,launchers}/` |
-| database | `~/.local/share/naml/naml.redb` | `/var/lib/naml/naml.redb` |
-| commands | `~/.local/bin/` | `/usr/local/bin/` |
-| menu entries | `~/.local/share/applications/` | `/usr/local/share/applications/` |
-| autoupdate units | `~/.config/systemd/user/` | `/etc/systemd/system/` |
+## Privileges and precedence
 
-[Files and directories](@/docs/internals/files.md) describes each of them.
+When invoked without root privileges, `naml --system` re-executes itself via
+`sudo` (or `doas`). Installed files are written world-readable regardless of
+root's `umask`. `naml --system run <app>` is the exception: it executes the
+command in `/usr/local/bin` as your current user.
 
-## Root
-
-Only root can change the apps for everyone. When you aren't root, naml runs
-the same command again with `sudo` (or `doas` if there is no `sudo`), so
-you'll be asked for your password. Everything naml writes there is made
-readable by every user, whatever root's `umask` is.
-
-`naml --system run <app>` is the exception: it starts the app's command from
-`/usr/local/bin` as you, never as root.
-
-If you install the same app both for yourself and for everyone, yours wins:
-`~/.local/bin` comes before `/usr/local/bin` on the usual `PATH`, and
-launchers in `~/.local/share/applications` take precedence over the system
-ones with the same name.
+If the same app is installed in both scopes, the user installation takes
+precedence when `~/.local/bin` precedes `/usr/local/bin` on `PATH` and via
+standard XDG `.desktop` lookup order.
 
 ## Moving apps
 
-An app can move between your apps and the ones for everyone, keeping its
-name, its previous version, its lock and everything you
-[changed by hand](@/docs/guide/customizing.md):
+Move an installed app between user and system scopes while preserving its name,
+rollback version, lock state, and overrides:
 
 ```sh
-naml move telegram system   # yours → everyone's (or: naml mv)
-naml move telegram user     # everyone's → yours
+naml move telegram system   # alias: naml mv
+naml move telegram user
 ```
 
-Run `naml move` as yourself, not with `sudo`: it asks for root only for the
-system side, so nothing owned by root ends up in your home.
-[Moving apps](@/docs/internals/moving.md) shows the exchange step by step.
-A move is refused when the app is already installed on the other side, or
-when its name is taken there.
+Run `naml move` as your normal user, not under `sudo`—it elevates privileges
+only for the system side so no root-owned files are written to your home
+directory. See [Moving apps](@/docs/internals/moving.md) for details.
 
-## Automatic updates for everyone
+## Automatic updates
 
-```sh
-naml --system autoupdate enable
-```
-
-This installs a system timer that runs `naml --system update` as root. Since
-root then runs the naml binary on its own, naml refuses unless that binary
-and every directory above it can only be changed by root. Put naml in
-`/usr/local/bin` first:
+To enable a system timer in `/etc/systemd/system/`, the `naml` binary and all of
+its parent directories must be owned by root:
 
 ```sh
 sudo install -m 755 ~/.local/bin/naml /usr/local/bin/naml
@@ -80,6 +56,7 @@ sudo install -m 755 ~/.local/bin/naml /usr/local/bin/naml
 
 ## Limitations
 
-- Shell completions only offer your own apps: the system database can only
-  be opened by root.
-- `naml list` without `--system` doesn't show the apps for everyone.
+- Shell completions only complete user-installed apps because
+  `/var/lib/naml/naml.redb` is locked by root.
+- `naml list` only lists the active scope (`user` by default, or `system` with
+  `--system`).

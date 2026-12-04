@@ -1,18 +1,18 @@
 +++
 title = "Environment variables"
-description = "The environment variables naml reads."
+description = "Environment variables recognized by naml."
 weight = 20
 +++
 
-| variable | effect |
+| Variable | Effect |
 |---|---|
-| `NAML_SECRET_KEY` | an `nsec` secret key to sign with, taking precedence over `naml login`; meant for CI, where nothing should be stored |
-| `VISUAL`, `EDITOR` | the editor for `naml desktop edit`, in that order, falling back to `vi`; may include arguments |
-| `XDG_DATA_HOME` | where `naml/` and `applications/` live (default `~/.local/share`) |
-| `XDG_CONFIG_HOME` | where the systemd user units go (default `~/.config`) |
-| `XDG_BIN_HOME` | where commands are linked (default `~/.local/bin`) |
-| `COMPLETE` | set by the completion scripts when they call naml to complete a command line |
-| `SUDO_UID`, `SUDO_USER` | set by `sudo`; used by [`naml move`](@/docs/internals/moving.md) to check whose files are handed over, and to refuse running under `sudo` itself |
+| `NAML_SECRET_KEY` | `nsec` signing key; overrides stored `naml login` credentials without writing to disk |
+| `VISUAL`, `EDITOR` | Editor for `naml desktop edit` (falls back to `vi`); may include arguments |
+| `XDG_DATA_HOME` | Base directory for `naml/` and `applications/` (default `~/.local/share`) |
+| `XDG_CONFIG_HOME` | Base directory for `systemd/user/` units (default `~/.config`) |
+| `XDG_BIN_HOME` | Directory for command symlinks (default `~/.local/bin`) |
+| `COMPLETE` | Used internally by shell completion scripts |
+| `SUDO_UID`, `SUDO_USER` | Used by [`naml move`](@/docs/internals/moving.md) to verify file ownership and reject running `move` under `sudo` |
 
-The `XDG_*` variables only affect your own apps. Apps installed with
-`--system` always use the [system locations](@/docs/internals/files.md#apps-for-everyone).
+`XDG_*` variables only apply to user-scope installations; `--system` always uses
+the [system paths](@/docs/internals/files.md#paths).
