@@ -30,7 +30,7 @@ pub struct Ctx {
 #[derive(Parser)]
 #[command(
     name = "naml",
-    version,
+    version = env!("NAML_VERSION"),
     about = "install, update and integrate portable linux apps",
     after_help = "apps can be referred to by name, by id (\"d\" tag), or as <author>/<id> when the id is ambiguous; the author is an npub, nip-05 or hex pubkey for apps from the catalog, and github.com/<owner>, the website's domain or \"local\" for the others"
 )]
